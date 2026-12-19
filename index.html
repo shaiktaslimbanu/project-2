@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Based Soil Classification and Crop Advisory System</title>
+
+<style>
+body{font-family:Arial,sans-serif;background:#f4fff4;padding:20px}
+.container{max-width:1100px;margin:auto}
+.card{background:white;padding:25px;border-radius:15px;box-shadow:0 4px 15px rgba(0,0,0,.2)}
+h1{text-align:center;color:#2e7d32}
+.upload-box{text-align:center;margin-top:20px}
+input,select{padding:12px;margin:10px;border-radius:8px;border:1px solid #999}
+button{background:#2e7d32;color:white;border:none;padding:12px 20px;border-radius:8px;cursor:pointer;margin:8px;font-size:16px}
+button:hover{background:#1b5e20}
+.preview{width:100%;max-height:430px;object-fit:cover;border-radius:12px;margin-top:20px}
+.result-card{margin-top:25px;padding:20px;background:#eef8ee;border-radius:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+.box{padding:18px;border-radius:12px;text-align:center;font-weight:bold}
+.soil{background:#fff3cd}.crop{background:#d4edda}.moisture{background:#d1ecf1}.water{background:#ffe5d9}
+.translated-box{background:white;padding:15px;border-radius:10px;margin-top:15px;white-space:pre-wrap;line-height:1.7;font-size:16px}
+.voice-section{margin-top:30px;padding:20px;background:#edf3ff;border-radius:15px}
+.crop-item{background:white;padding:15px;margin-top:12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.1);line-height:1.8;white-space:pre-wrap}
+audio{width:100%;margin-top:15px}
+</style>
+</head>
+
+<body>
+<div class="container">
+<div class="card">
+
+<h1>🌱 Image Based Soil Classification and Crop Advisory System</h1>
+
+<form method="POST" enctype="multipart/form-data">
+<div class="upload-box">
+
+<input type="file" name="file" required>
+
+<br>
+
+<label><b>Choose Language:</b></label>
+
+<select name="language" id="language">
+{% for code, name in languages.items() %}
+<option value="{{ code }}" {% if selected_language == code %}selected{% endif %}>
+{{ name }}
+</option>
+{% endfor %}
+</select>
+
+<br>
+
+<button type="submit">📤 Upload & Detect</button>
+
+</div>
+</form>
+
+{% if result %}
+
+{% if file_type == "image" %}
+<img src="{{ file_path }}" class="preview">
+{% endif %}
+
+{% if file_type == "video" %}
+<video controls class="preview">
+<source src="{{ file_path }}">
+</video>
+{% endif %}
+
+<div class="result-card">
+
+<h2>✅ Detection Result</h2>
+
+<div class="grid">
+
+<div class="box soil">
+🌾 Soil<br><br>
+{{ result.soil }}
+</div>
+
+<div class="box crop">
+🌱 Crop<br><br>
+{{ result.crop }}
+</div>
+
+<div class="box moisture">
+💧 Moisture<br><br>
+{{ result.moisture }}
+</div>
+
+<div class="box water">
+🚰 Water<br><br>
+{{ result.water }}
+</div>
+
+</div>
+
+<h3>🌍 Translated Result</h3>
+
+<div id="translatedText" class="translated-box">{{ result.translated }}</div>
+
+<button type="button" onclick="speakResult()">🔊 Speak Result</button>
+
+</div>
+
+{% endif %}
+
+<div class="voice-section">
+
+<h2>🎤 Farmer Voice Assistant</h2>
+
+<p><b>Example:</b> I have red soil what should I grow?</p>
+
+<button type="button" onclick="startVoiceAssistant()">🎤 Start Speaking</button>
+
+<div id="voiceResult"></div>
+
+</div>
+
+<audio id="audioPlayer" controls style="display:none;"></audio>
+
+</div>
+</div>
+
+<script>
+async function speakText(text){
+    let lang = document.getElementById("language").value;
+
+    try{
+        const response = await fetch("/speak",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+                text:text,
+                language:lang
+            })
+        });
+
+        const data = await response.json();
+
+        if(data.success){
+            let audio = document.getElementById("audioPlayer");
+            audio.src = data.audio + "?t=" + new Date().getTime();
+            audio.style.display = "block";
+            audio.play();
+        }else{
+            alert("Speaker not working. Check gTTS and internet connection.");
+        }
+    }
+    catch(error){
+        alert("Speaker error. Check Flask /speak route.");
+    }
+}
+
+function speakResult(){
+    let translatedBox = document.getElementById("translatedText");
+
+    if(!translatedBox){
+        alert("Please upload soil image or video first.");
+        return;
+    }
+
+    speakText(translatedBox.innerText);
+}
+
+function startVoiceAssistant(){
+    const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if(!SpeechRecognition){
+        alert("Speech Recognition not supported. Please use Google Chrome.");
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.start();
+
+    recognition.onresult = async function(event){
+        let farmerQuestion = event.results[0][0].transcript;
+        let selectedLanguage = document.getElementById("language").value;
+        let resultDiv = document.getElementById("voiceResult");
+
+        resultDiv.innerHTML =
+        "<div class='crop-item'>⏳ Processing your question...</div>";
+
+        try{
+            const response = await fetch("/voice_assistant",{
+                method:"POST",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({
+                    question:farmerQuestion,
+                    language:selectedLanguage
+                })
+            });
+
+            const data = await response.json();
+
+            resultDiv.innerHTML =
+            `<div class="crop-item">
+<b>🎤 You said:</b> ${farmerQuestion}
+
+<b>🌾 Answer:</b>
+
+${data.answer}
+
+<button type="button" id="speakAgainBtn">🔊 Speak Again</button>
+</div>`;
+
+            document.getElementById("speakAgainBtn").onclick = function(){
+                speakText(data.answer);
+            };
+
+            speakText(data.answer);
+        }
+        catch(error){
+            resultDiv.innerHTML =
+            "<div class='crop-item'>❌ Error connecting to voice assistant.</div>";
+        }
+    };
+
+    recognition.onerror = function(){
+        alert("Voice not detected. Please try again.");
+    };
+}
+</script>
+
+</body>
+</html>
