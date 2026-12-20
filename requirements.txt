@@ -1,8 +1,8 @@
-fastapi
-uvicorn
-tensorflow
+Flask
+gunicorn
 numpy
-pillow
+Pillow
+opencv-python-headless
+scikit-learn
 deep-translator
-gtts
-python-multipart
+gTTS
